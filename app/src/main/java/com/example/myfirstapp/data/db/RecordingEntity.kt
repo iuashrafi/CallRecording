@@ -23,4 +23,5 @@ data class RecordingEntity(
     val status: RecordingStatus,
     val copiedToPrivatePath: String?,
     val lastError: String?,
+    val s3Key: String?,
 )

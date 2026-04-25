@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -18,6 +24,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "AWS_ACCESS_KEY_ID",    "\"${localProps["aws.accessKeyId"]    ?: ""}\"")
+        buildConfigField("String", "AWS_SECRET_ACCESS_KEY","\"${localProps["aws.secretAccessKey"] ?: ""}\"")
+        buildConfigField("String", "AWS_S3_BUCKET_NAME",   "\"${localProps["aws.s3BucketName"]   ?: ""}\"")
+        buildConfigField("String", "AWS_S3_REGION",        "\"${localProps["aws.s3Region"]        ?: ""}\"")
     }
 
     buildTypes {
@@ -38,6 +49,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -74,6 +86,9 @@ dependencies {
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+
+    // AWS S3
+    implementation(libs.aws.android.sdk.s3)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

@@ -8,6 +8,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
+import com.example.myfirstapp.upload.UploadWorker
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,6 +21,8 @@ class SyncScheduler @Inject constructor(
         const val PERIODIC_WORK_NAME = "discovery_periodic"
         const val ONE_TIME_WORK_NAME = "discovery_one_time"
         const val WORKER_TAG = "discovery"
+        const val UPLOAD_WORK_TAG = "upload"
+        private const val UPLOAD_WORK_NAME_PREFIX = "upload_"
     }
 
     fun enqueuePeriodicWork() {
@@ -43,6 +46,21 @@ class SyncScheduler @Inject constructor(
         workManager.enqueueUniqueWork(
             ONE_TIME_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    fun enqueueUpload(mediaStoreId: Long) {
+        val request = OneTimeWorkRequestBuilder<UploadWorker>()
+            .addTag(UPLOAD_WORK_TAG)
+            .setInputData(UploadWorker.inputDataFor(mediaStoreId))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)
+            .build()
+        // KEEP: ignore a second tap if upload already queued/running for this recording
+        workManager.enqueueUniqueWork(
+            "$UPLOAD_WORK_NAME_PREFIX$mediaStoreId",
+            ExistingWorkPolicy.KEEP,
             request,
         )
     }

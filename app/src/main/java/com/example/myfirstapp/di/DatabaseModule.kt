@@ -18,7 +18,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, "recordings.db").build()
+        Room.databaseBuilder(context, AppDatabase::class.java, "recordings.db")
+            .fallbackToDestructiveMigration()
+            .build()
 
     @Provides
     @Singleton

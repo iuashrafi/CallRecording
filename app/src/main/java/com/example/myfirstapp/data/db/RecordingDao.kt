@@ -32,4 +32,7 @@ interface RecordingDao {
 
     @Query("SELECT COUNT(*) FROM recordings WHERE status = :status")
     fun countByStatus(status: RecordingStatus): Flow<Int>
+
+    @Query("UPDATE recordings SET status = 'UPLOADED', s3Key = :s3Key, lastError = NULL WHERE mediaStoreId = :id")
+    suspend fun markUploaded(id: Long, s3Key: String)
 }

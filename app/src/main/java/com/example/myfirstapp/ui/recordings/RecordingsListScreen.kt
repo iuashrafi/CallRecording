@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,11 +16,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -85,7 +89,11 @@ fun RecordingsListScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(recordings, key = { it.mediaStoreId }) { recording ->
-                    RecordingCard(recording)
+                    RecordingCard(
+                        entity = recording,
+                        awsConfigured = viewModel.awsConfigured,
+                        onUpload = { viewModel.uploadRecording(recording.mediaStoreId) },
+                    )
                 }
             }
         }
@@ -93,7 +101,11 @@ fun RecordingsListScreen(
 }
 
 @Composable
-private fun RecordingCard(entity: RecordingEntity) {
+private fun RecordingCard(
+    entity: RecordingEntity,
+    awsConfigured: Boolean,
+    onUpload: () -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -111,15 +123,26 @@ private fun RecordingCard(entity: RecordingEntity) {
                 )
                 StatusChip(entity.status)
             }
+
             Text(
                 text = formatEpochMillis(entity.recordedAt),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(formatDuration(entity.durationMs), style = MaterialTheme.typography.bodySmall)
                 Text(formatSize(entity.sizeBytes), style = MaterialTheme.typography.bodySmall)
             }
+
+            entity.s3Key?.let { key ->
+                Text(
+                    text = "S3: $key",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             entity.lastError?.let { error ->
                 Text(
                     text = "Error: $error",
@@ -127,7 +150,54 @@ private fun RecordingCard(entity: RecordingEntity) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+
+            Spacer(Modifier.height(4.dp))
+
+            UploadButton(
+                status = entity.status,
+                awsConfigured = awsConfigured,
+                onUpload = onUpload,
+            )
         }
+    }
+}
+
+@Composable
+private fun UploadButton(
+    status: RecordingStatus,
+    awsConfigured: Boolean,
+    onUpload: () -> Unit,
+) {
+    when (status) {
+        RecordingStatus.UPLOADED -> {
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                Text("Uploaded")
+            }
+        }
+        RecordingStatus.UPLOADING -> {
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                Text("Uploading…")
+            }
+        }
+        RecordingStatus.COPIED, RecordingStatus.READY -> {
+            Button(
+                onClick = onUpload,
+                enabled = awsConfigured,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (awsConfigured) "Send for Analysis" else "AWS not configured")
+            }
+        }
+        RecordingStatus.FAILED -> {
+            Button(
+                onClick = onUpload,
+                enabled = awsConfigured,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (awsConfigured) "Retry Upload" else "AWS not configured")
+            }
+        }
+        RecordingStatus.DISCOVERED -> Unit
     }
 }
 
@@ -135,9 +205,11 @@ private fun RecordingCard(entity: RecordingEntity) {
 private fun StatusChip(status: RecordingStatus) {
     val label = status.name.lowercase().replaceFirstChar { it.uppercase() }
     val color = when (status) {
-        RecordingStatus.COPIED    -> MaterialTheme.colorScheme.primaryContainer
-        RecordingStatus.READY     -> MaterialTheme.colorScheme.secondaryContainer
-        RecordingStatus.FAILED    -> MaterialTheme.colorScheme.errorContainer
+        RecordingStatus.COPIED     -> MaterialTheme.colorScheme.primaryContainer
+        RecordingStatus.UPLOADING  -> MaterialTheme.colorScheme.tertiaryContainer
+        RecordingStatus.UPLOADED   -> MaterialTheme.colorScheme.secondaryContainer
+        RecordingStatus.READY      -> MaterialTheme.colorScheme.secondaryContainer
+        RecordingStatus.FAILED     -> MaterialTheme.colorScheme.errorContainer
         RecordingStatus.DISCOVERED -> MaterialTheme.colorScheme.surfaceVariant
     }
     AssistChip(
