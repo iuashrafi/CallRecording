@@ -1,0 +1,49 @@
+package com.example.myfirstapp.core
+
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkRequest
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SyncScheduler @Inject constructor(
+    private val workManager: WorkManager,
+) {
+    companion object {
+        const val PERIODIC_WORK_NAME = "discovery_periodic"
+        const val ONE_TIME_WORK_NAME = "discovery_one_time"
+        const val WORKER_TAG = "discovery"
+    }
+
+    fun enqueuePeriodicWork() {
+        val request = PeriodicWorkRequestBuilder<DiscoveryWorker>(15, TimeUnit.MINUTES)
+            .addTag(WORKER_TAG)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            PERIODIC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    fun enqueueSyncNow() {
+        val request = OneTimeWorkRequestBuilder<DiscoveryWorker>()
+            .addTag(WORKER_TAG)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)
+            .build()
+        workManager.enqueueUniqueWork(
+            ONE_TIME_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+}
