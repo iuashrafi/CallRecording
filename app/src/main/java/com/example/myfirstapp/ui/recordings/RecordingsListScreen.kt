@@ -91,7 +91,6 @@ fun RecordingsListScreen(
                 items(recordings, key = { it.mediaStoreId }) { recording ->
                     RecordingCard(
                         entity = recording,
-                        awsConfigured = viewModel.awsConfigured,
                         onUpload = { viewModel.uploadRecording(recording.mediaStoreId) },
                     )
                 }
@@ -103,7 +102,6 @@ fun RecordingsListScreen(
 @Composable
 private fun RecordingCard(
     entity: RecordingEntity,
-    awsConfigured: Boolean,
     onUpload: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -155,7 +153,6 @@ private fun RecordingCard(
 
             UploadButton(
                 status = entity.status,
-                awsConfigured = awsConfigured,
                 onUpload = onUpload,
             )
         }
@@ -165,7 +162,6 @@ private fun RecordingCard(
 @Composable
 private fun UploadButton(
     status: RecordingStatus,
-    awsConfigured: Boolean,
     onUpload: () -> Unit,
 ) {
     when (status) {
@@ -180,21 +176,13 @@ private fun UploadButton(
             }
         }
         RecordingStatus.COPIED, RecordingStatus.READY -> {
-            Button(
-                onClick = onUpload,
-                enabled = awsConfigured,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (awsConfigured) "Send for Analysis" else "AWS not configured")
+            Button(onClick = onUpload, modifier = Modifier.fillMaxWidth()) {
+                Text("Send for Analysis")
             }
         }
         RecordingStatus.FAILED -> {
-            Button(
-                onClick = onUpload,
-                enabled = awsConfigured,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (awsConfigured) "Retry Upload" else "AWS not configured")
+            Button(onClick = onUpload, modifier = Modifier.fillMaxWidth()) {
+                Text("Retry Upload")
             }
         }
         RecordingStatus.DISCOVERED -> Unit

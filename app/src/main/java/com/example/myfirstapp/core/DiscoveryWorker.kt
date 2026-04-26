@@ -92,4 +92,5 @@ private fun DiscoveredRecording.toEntity(
     copiedToPrivatePath = copiedToPrivatePath,
     lastError = lastError,
     s3Key = null,
+    backendRecordingId = null,
 )

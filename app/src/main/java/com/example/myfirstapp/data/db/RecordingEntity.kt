@@ -24,4 +24,5 @@ data class RecordingEntity(
     val copiedToPrivatePath: String?,
     val lastError: String?,
     val s3Key: String?,
+    val backendRecordingId: String?,
 )

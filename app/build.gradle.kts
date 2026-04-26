@@ -25,10 +25,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "AWS_ACCESS_KEY_ID",    "\"${localProps["aws.accessKeyId"]    ?: ""}\"")
-        buildConfigField("String", "AWS_SECRET_ACCESS_KEY","\"${localProps["aws.secretAccessKey"] ?: ""}\"")
-        buildConfigField("String", "AWS_S3_BUCKET_NAME",   "\"${localProps["aws.s3BucketName"]   ?: ""}\"")
-        buildConfigField("String", "AWS_S3_REGION",        "\"${localProps["aws.s3Region"]        ?: ""}\"")
+        buildConfigField("String", "BACKEND_BASE_URL", "\"${localProps["backend.baseUrl"] ?: "http://10.0.2.2:8080/"}\"")
     }
 
     buildTypes {
@@ -87,8 +84,10 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
-    // AWS S3
-    implementation(libs.aws.android.sdk.s3)
+    // Networking
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
