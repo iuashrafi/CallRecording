@@ -30,6 +30,27 @@
             </intent-filter>
         </activity>
 
+        <!--
+            Share target: lets users share a call recording from a dialer that keeps recordings
+            private (e.g. Google Phone app → call details → Share) into this app.
+        -->
+        <activity
+            android:name=".ui.share.ShareReceiverActivity"
+            android:exported="true"
+            android:label="Import call recording"
+            android:theme="@style/Theme.MyFirstApp">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".core.BootReceiver"
             android:exported="true">

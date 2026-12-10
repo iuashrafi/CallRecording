@@ -8,26 +8,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -47,6 +55,7 @@ fun RecordingsListScreen(
     viewModel: RecordingsViewModel = hiltViewModel(),
 ) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -91,6 +100,9 @@ fun RecordingsListScreen(
                 items(recordings, key = { it.mediaStoreId }) { recording ->
                     RecordingCard(
                         entity = recording,
+                        playback = playback.takeIf { it.recordingId == recording.mediaStoreId },
+                        onTogglePlay = { viewModel.togglePlay(recording) },
+                        onSeek = viewModel::seekTo,
                         onUpload = { viewModel.uploadRecording(recording.mediaStoreId) },
                     )
                 }
@@ -102,6 +114,9 @@ fun RecordingsListScreen(
 @Composable
 private fun RecordingCard(
     entity: RecordingEntity,
+    playback: PlaybackState?,
+    onTogglePlay: () -> Unit,
+    onSeek: (Int) -> Unit,
     onUpload: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -151,10 +166,61 @@ private fun RecordingCard(
 
             Spacer(Modifier.height(4.dp))
 
+            PlayerControls(playback = playback, onTogglePlay = onTogglePlay, onSeek = onSeek)
+
             UploadButton(
                 status = entity.status,
                 onUpload = onUpload,
             )
+        }
+    }
+}
+
+/**
+ * Play/Pause button for every card; the card that is currently loaded also gets a seek bar
+ * with elapsed / total time. [playback] is null when another (or no) recording is loaded.
+ */
+@Composable
+private fun PlayerControls(
+    playback: PlaybackState?,
+    onTogglePlay: () -> Unit,
+    onSeek: (Int) -> Unit,
+) {
+    val isPlaying = playback?.isPlaying == true
+    FilledTonalButton(onClick = onTogglePlay, modifier = Modifier.fillMaxWidth()) {
+        if (!isPlaying) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            when {
+                isPlaying -> "Pause"
+                playback != null && playback.positionMs > 0 -> "Resume"
+                else -> "Play"
+            }
+        )
+    }
+
+    playback?.error?.let { error ->
+        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+
+    if (playback != null && playback.error == null && playback.durationMs > 0) {
+        // While dragging, show the thumb where the finger is; seek once on release.
+        var dragPosition by remember { mutableStateOf<Float?>(null) }
+        Slider(
+            value = dragPosition ?: playback.positionMs.toFloat(),
+            onValueChange = { dragPosition = it },
+            onValueChangeFinished = {
+                dragPosition?.let { onSeek(it.toInt()) }
+                dragPosition = null
+            },
+            valueRange = 0f..playback.durationMs.toFloat(),
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val shown = dragPosition?.toLong() ?: playback.positionMs.toLong()
+            Text(formatDuration(shown), style = MaterialTheme.typography.labelSmall)
+            Text(formatDuration(playback.durationMs.toLong()), style = MaterialTheme.typography.labelSmall)
         }
     }
 }

@@ -59,7 +59,7 @@ RecordingsListScreen "Upload" → SyncScheduler.enqueueUpload(mediaStoreId) → 
 - Folders: `core/RecorderProfiles.kt` — per-OEM SQL LIKE patterns on MediaStore `DATA`; first matching profile wins, keep specific before generic. Only Samsung (`Recordings/Call/`) is device-verified.
 - Filenames: `core/RecordingNameParser.kt` (pure Kotlin, unit-tested in `app/src/test/.../RecordingDiscoveryRulesTest.kt`) tries several timestamp formats (`_YYYYMMDD_HHMMSS`, Samsung `_YYMMDD_HHMMSS`, Xiaomi `_YYYYMMDDHHMMSS`, `YYYY-MM-DD HH-MM-SS`); unknown formats fall back to `DATE_MODIFIED`.
 - `findCandidateFolders()` powers Diagnostics' "Other folders that look like call recordings" (path contains call/record, or `IS_RECORDING`), used to find recorder paths on new devices. When adding an OEM, add its folder to `RecorderProfiles` and a test case.
-- Google Phone app devices (Pixel, Motorola, Nothing…) store recordings privately — unreachable.
+- Google Phone app devices (Motorola, OnePlus India, Pixel, Nothing…) store recordings privately, so discovery can't reach them (device-verified on moto g85 and OnePlus 10T). They are imported manually through the share target: `ui/share/ShareReceiverActivity` (ACTION_SEND/SEND_MULTIPLE, `audio/*`) → `core/ShareImporter`. The import runs while the activity is open, because the URI grant ends when it closes. Rows get a stable negative `mediaStoreId` derived from the SHA-256, so they never collide with real MediaStore ids.
 
 ## DI (Hilt) Layout
 
@@ -72,7 +72,7 @@ RecordingsListScreen "Upload" → SyncScheduler.enqueueUpload(mediaStoreId) → 
 Jetpack Compose with Navigation Compose. Screens and their entry points:
 - `PermissionScreen` — first-run `READ_MEDIA_AUDIO` permission request
 - `SyncDashboardScreen` — main screen; shows sync status, triggers manual sync
-- `RecordingsListScreen` — lists all `RecordingEntity` rows from Room
+- `RecordingsListScreen` — lists all `RecordingEntity` rows from Room; per-row Play/Pause + seek (`MediaPlayer` in `RecordingsViewModel`, plays `copiedToPrivatePath`, falls back to `filePath`)
 - `DiagnosticsScreen` — per-OEM folder counts, candidate folders, install time/watermark, "Copy report" (plain-text report testers send back), "Rescan since install"
 
 Navigation graph is defined in `navigation/AppNavigation.kt`.

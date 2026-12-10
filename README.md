@@ -45,7 +45,12 @@ UploadWorker
 - **Only new.** Only files added to MediaStore after the saved watermark are scanned, and the watermark is never earlier than the install time.
 - **No duplicates.** Files whose SHA-256 is already in the database are skipped.
 
-**Phones that can't work:** Pixel, Motorola, Nokia, Nothing and some newer OnePlus models use the Google Phone app. It keeps recordings in its own private storage, which no other app can read.
+**Phones using the Google Phone app** (Motorola, OnePlus in India, Pixel, Nokia, Nothing…): the dialer keeps recordings in its own private storage, so automatic discovery can't find them. Tested on a moto g85 and a OnePlus 10T. Instead, the user imports each one by hand: **Phone → Recents → call details → recording → Share → "Import call recording"**. `ui/share/ShareReceiverActivity.kt` and `core/ShareImporter.kt` copy the file, skip duplicates by SHA-256, and store it as `COPIED`, the same as a discovered recording. Shared files have no MediaStore id, so each gets a stable negative id derived from its hash.
+
+| Phone | Dialer | How recordings reach the app |
+|---|---|---|
+| Samsung Galaxy A35 (tested) | Samsung Phone | automatic (`Recordings/Call/`) |
+| moto g85 5G, OnePlus 10T (tested) | Google Phone | manual share from the Phone app |
 
 **Recording status:** `DISCOVERED → COPIED → UPLOADING → UPLOADED`, or `FAILED` with `lastError` set. If an upload fails, WorkManager retries it with exponential backoff.
 
@@ -62,7 +67,8 @@ The app holds no AWS credentials. All S3 access goes through pre-signed URLs tha
 
 - **Permission**: asks for `READ_MEDIA_AUDIO` on first run.
 - **Sync dashboard**: shows status, stats and the last sync time, with a **Sync Now** button.
-- **Recordings list**: lists every recording with its status, and has an **Upload** button for recordings that are copied.
+- **Recordings list**: lists every recording with its status. Each has **Play/Pause** (with a seek bar while playing, using the app's private copy) and an **Upload** button for recordings that are copied.
+- **Import call recording** (share target): shows the result of importing audio shared from another app.
 - **Diagnostics**: shows the file count for each known recorder folder, and **other folders that look like call recordings**: folders whose path mentions "call" or "record", or whose files MediaStore flags as recordings. It also shows the install time and watermark, a **Copy report** button, and **Rescan since install**.
 
 ## Tech stack
