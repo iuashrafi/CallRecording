@@ -154,5 +154,5 @@ The app only scans recordings made after it was installed. On a phone that alrea
 - Uploads only start when you tap the button. There is no automatic upload after a recording is copied.
 - `RecordingStatus.READY` exists but nothing sets it.
 - The S3 key is stored locally as `recordings/<sha256>.m4a`. That is only an assumption about the backend's naming, not a value the backend returns.
-- The package name is still the template's `com.example.myfirstapp`.
+- The package name is still the template's `com.example.myfirstapp`. The app is shown as "Noted AI Call Recording".
 - **Legal:** call recording and processing laws vary by jurisdiction. Get consent where it is required.
