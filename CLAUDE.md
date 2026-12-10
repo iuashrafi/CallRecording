@@ -28,20 +28,29 @@ minSdk is **34** (Android 14) — no need to handle legacy API paths.
 
 ## Architecture Overview
 
-This app discovers Samsung call recordings and copies them to private storage for eventual upload. The core pipeline is:
+This app discovers Samsung call recordings, copies them to private storage, and uploads them to a backend (which stores them in S3 and queues analysis). The app does not record calls itself. The pipeline is:
 
 ```
-BootReceiver → SyncScheduler → DiscoveryWorker
+BootReceiver / MyApp.onCreate / "Sync Now" → SyncScheduler → DiscoveryWorker
                                     ├── CallRecordingDiscovery  (MediaStore query)
                                     ├── WatermarkStore          (DataStore, last scan timestamp)
                                     ├── FileManager             (SHA-256, copy to private storage)
                                     └── RecordingDao            (Room, deduplication by sha256)
+
+RecordingsListScreen "Upload" → SyncScheduler.enqueueUpload(mediaStoreId) → UploadWorker
+                                    └── BackendRepository
+                                          1. POST recordings/prepare  → recordingId + pre-signed S3 PUT URL
+                                          2. PUT file to S3 via OkHttp (no AWS creds in app)
+                                          3. POST recordings/confirm  → backend queues analysis
 ```
 
 **Key design decisions:**
 - `WatermarkStore` tracks the last `DATE_ADDED` epoch seen. `DiscoveryWorker` only queries MediaStore for files newer than this watermark, then advances it after a successful run.
 - Deduplication is by SHA-256: `DiscoveryWorker` skips a file if a matching hash already exists in Room, preventing re-import from another device or prior run.
-- `RecordingStatus` is a state machine: `DISCOVERED → COPIED → READY → UPLOADED`. `FAILED` is terminal for the current attempt; a future UploadWorker can retry rows with errors.
+- `RecordingStatus` flow in practice: `DISCOVERED → COPIED → UPLOADING → UPLOADED`; `FAILED` (with `lastError`) on any error. `UploadWorker` returns `Result.retry()` on failure, so WorkManager retries with exponential backoff while the row stays `FAILED`. `READY` exists in the enum (UI treats it like `COPIED`) but nothing sets it yet.
+- Upload is manual only (per-recording button); unique work name `upload_<mediaStoreId>` with `KEEP` ignores double taps.
+- Backend base URL is `BuildConfig.BACKEND_BASE_URL`, read from `backend.baseUrl` in `local.properties` (default `http://10.0.2.2:8080/`, i.e. host localhost from the emulator). Cleartext HTTP is enabled in the manifest.
+- Never put AWS credentials in the app — S3 access is only via backend-issued pre-signed URLs. `upload/AwsConfig.kt` and `upload/S3Uploader.kt` are comment-only leftovers from the old direct-S3 approach and can be deleted.
 - WorkManager is initialized manually (auto-init disabled in manifest) so Hilt's `HiltWorkerFactory` can inject into workers. This is wired in `MyApp`.
 - Periodic work runs every 15 minutes (`SyncScheduler.PERIODIC_WORK_NAME`). `enqueueSyncNow()` enqueues an expedited one-time run.
 
@@ -53,7 +62,7 @@ Files must also live under a path containing `Recordings/Call`.
 
 ## DI (Hilt) Layout
 
-- `di/AppModule.kt` — provides `DataStore<Preferences>` and `WorkManager`
+- `di/AppModule.kt` — provides `DataStore<Preferences>`, `WorkManager`, `OkHttpClient`, Retrofit and `BackendApi`
 - `di/DatabaseModule.kt` — provides `AppDatabase` and `RecordingDao`
 - Workers use `@HiltWorker` + `@AssistedInject`
 
