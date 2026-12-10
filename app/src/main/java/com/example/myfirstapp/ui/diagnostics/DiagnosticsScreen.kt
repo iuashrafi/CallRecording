@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +24,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +43,9 @@ fun DiagnosticsScreen(
     val watermark by viewModel.watermark.collectAsStateWithLifecycle()
     val rawCount by viewModel.rawCount.collectAsStateWithLifecycle()
     val workInfos by viewModel.recentWorkInfos.collectAsStateWithLifecycle()
+    val profileCounts by viewModel.profileCounts.collectAsStateWithLifecycle()
+    val candidateFolders by viewModel.candidateFolders.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
 
     Scaffold(
         topBar = {
@@ -67,19 +73,44 @@ fun DiagnosticsScreen(
                 DiagRow("API Level", viewModel.apiLevel.toString())
             }
 
-            DiagCard(title = "Storage") {
-                DiagRow("Scanned path", viewModel.scannedPath)
-                DiagRow(
-                    "MediaStore matches",
-                    if (rawCount < 0) "Loading…" else rawCount.toString(),
-                )
+            DiagCard(title = "Known recorder folders (all-time files)") {
+                val counts = profileCounts
+                if (counts == null) {
+                    DiagRow("Scanning", "Loading…")
+                } else {
+                    counts.forEach { (name, count) -> DiagRow(name, count.toString()) }
+                    DiagRow("Total", rawCount.toString())
+                }
+            }
+
+            DiagCard(title = "Other folders that look like call recordings") {
+                val folders = candidateFolders
+                when {
+                    folders == null -> DiagRow("Scanning", "Loading…")
+                    folders.isEmpty() -> Text(
+                        "None found",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> folders.forEach { f ->
+                        DiagRow(f.folder, "${f.count} files (${f.recorderFiles} rec.)")
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Copy report")
             }
 
             DiagCard(title = "Sync") {
+                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                DiagRow("Installed (scan starts here)", sdf.format(Date(viewModel.installEpochSeconds * 1000L)))
                 val watermarkText = if (watermark == 0L) {
-                    "Not set (full scan on next run)"
+                    "Not set (next scan starts at install time)"
                 } else {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
                     "${sdf.format(Date(watermark * 1000L))} (epoch $watermark)"
                 }
                 DiagRow("Watermark", watermarkText)
@@ -90,7 +121,7 @@ fun DiagnosticsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
             ) {
-                Text("Force Full Rescan", color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("Rescan since install", color = MaterialTheme.colorScheme.onErrorContainer)
             }
 
             DiagCard(title = "WorkManager History (last ${workInfos.size})") {

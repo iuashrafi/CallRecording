@@ -76,7 +76,7 @@ fun PermissionScreen(
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "This app needs access to your audio files to discover and manage Samsung native call recordings stored at /storage/emulated/0/Recordings/Call/.",
+                text = "This app needs access to your audio files to find the call recordings made by your phone's built-in call recorder (for example Recordings/Call on Samsung). Only recordings made after this app was installed are picked up.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

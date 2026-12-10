@@ -1,8 +1,10 @@
 # CallRecording
 
-A native Android app (Kotlin, Jetpack Compose) that **finds the call recordings made by the Samsung Phone app, copies them into private storage, and uploads them to a backend** for analysis.
+A native Android app (Kotlin, Jetpack Compose) that **finds the call recordings made by the phone's built-in call recorder, copies them into private storage, and uploads them to a backend** for analysis.
 
-The app does not record calls itself. Android blocks third-party apps from recording call audio, so it reuses the recordings Samsung's built-in recorder makes. It only works on Samsung devices with call recording turned on (Phone app → Settings → Record calls).
+The app does not record calls itself. Android blocks third-party apps from recording call audio: they get silence. Instead it reuses the recordings that the phone maker's system dialer saves, for example on Samsung with Phone app → Settings → Record calls turned on.
+
+**Only new recordings are picked up.** Recordings that already existed when the app was installed are ignored.
 
 ## How it works
 
@@ -26,7 +28,24 @@ UploadWorker
   3. POST {backend}/recordings/confirm  → backend queues analysis
 ```
 
-**Discovery rules:** a file is picked up only if it matches `Call recording <ContactName>_YYMMDD_HHMMSS.m4a` and its path contains `Recordings/Call`. Only files newer than the saved watermark are scanned. Files whose SHA-256 is already in the database are skipped.
+**Discovery rules:**
+- **Folders.** An audio file is picked up if it is in a known recorder folder (`core/RecorderProfiles.kt`). Only Samsung is verified on a real device; the other folders come from public reports.
+
+  | Profile | Folders |
+  |---|---|
+  | Samsung (verified) | `Recordings/Call/`, `/Call/` at the storage root (older One UI) |
+  | Xiaomi / Redmi / POCO | `MIUI/sound_recorder/call_rec/`, `Recordings/call_rec/` |
+  | OnePlus (OxygenOS ≤ 11) | `Record/PhoneRecord/` |
+  | Oppo / Realme / OnePlus (ColorOS) | `Music/Recordings/Call Recordings/`, `Recordings/Call Recordings/` |
+  | Vivo / iQOO | `Recordings/Record/Call/`, `Record/Call/` |
+  | Huawei / Honor | `Sounds/CallRecord/`, `Recordings/CallRecord/` |
+  | Generic | any `CallRecord/`, `CallRecordings/`, `Call Recordings/`, `Call_Recordings/`, `CallRecording/` folder |
+
+- **Filenames.** `core/RecordingNameParser.kt` reads the contact and time from several naming styles, such as Samsung's `Call recording John_250101_101500.m4a` and Xiaomi's `John(+91…)_20250101101500.mp3`. If it can't read a time, it uses the file's modified time.
+- **Only new.** Only files added to MediaStore after the saved watermark are scanned, and the watermark is never earlier than the install time.
+- **No duplicates.** Files whose SHA-256 is already in the database are skipped.
+
+**Phones that can't work:** Pixel, Motorola, Nokia, Nothing and some newer OnePlus models use the Google Phone app. It keeps recordings in its own private storage, which no other app can read.
 
 **Recording status:** `DISCOVERED → COPIED → UPLOADING → UPLOADED`, or `FAILED` with `lastError` set. If an upload fails, WorkManager retries it with exponential backoff.
 
@@ -44,7 +63,7 @@ The app holds no AWS credentials. All S3 access goes through pre-signed URLs tha
 - **Permission**: asks for `READ_MEDIA_AUDIO` on first run.
 - **Sync dashboard**: shows status, stats and the last sync time, with a **Sync Now** button.
 - **Recordings list**: lists every recording with its status, and has an **Upload** button for recordings that are copied.
-- **Diagnostics**: shows the watermark, the MediaStore count and other debug info.
+- **Diagnostics**: shows the file count for each known recorder folder, and **other folders that look like call recordings**: folders whose path mentions "call" or "record", or whose files MediaStore flags as recordings. It also shows the install time and watermark, a **Copy report** button, and **Rescan since install**.
 
 ## Tech stack
 
@@ -105,8 +124,8 @@ In VS Code, run these commands in the integrated terminal. The Kotlin extension 
 ```
 Only the template example tests exist so far.
 
-### Testing without a Samsung phone
-Push a file that matches the naming pattern into the expected folder, then tap **Sync Now**:
+### Testing without a supported phone
+Push a file into a known recorder folder, then tap **Sync Now**. The file must be added *after* the app was installed:
 
 ```sh
 adb shell mkdir -p /sdcard/Recordings/Call
@@ -115,8 +134,17 @@ adb push sample.m4a "/sdcard/Recordings/Call/Call recording John Doe_250101_1015
 
 The app only sees the file after MediaStore has indexed it. If it doesn't appear on the **Diagnostics** screen, reboot the emulator or device to force a rescan.
 
+### Checking a new phone model
+1. Turn on the phone's built-in call recording and make a short test call.
+2. Install the app, then open **Diagnostics** (wrench icon).
+3. If the call shows up under a known recorder folder, that brand works. If it only shows up under "Other folders…", add that folder to `RecorderProfiles.kt`. Either way, tap **Copy report** and send the text to the developers.
+
+The app only scans recordings made after it was installed. On a phone that already has recordings, the counts on the Diagnostics screen still show them, because they cover all files.
+
 ## Known gaps
 
+- Non-Samsung folders and filename formats have not been checked on real devices yet.
+- Files in a folder with a `.nomedia` file are not indexed by MediaStore, so the app can't see them.
 - Uploads only start when you tap the button. There is no automatic upload after a recording is copied.
 - `RecordingStatus.READY` exists but nothing sets it.
 - The S3 key is stored locally as `recordings/<sha256>.m4a`. That is only an assumption about the backend's naming, not a value the backend returns.

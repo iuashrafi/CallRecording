@@ -28,7 +28,7 @@ minSdk is **34** (Android 14) — no need to handle legacy API paths.
 
 ## Architecture Overview
 
-This app discovers Samsung call recordings, copies them to private storage, and uploads them to a backend (which stores them in S3 and queues analysis). The app does not record calls itself. The pipeline is:
+This app discovers call recordings made by the phone's built-in (OEM) call recorder — verified on Samsung, other OEM folders unverified — copies them to private storage, and uploads them to a backend (which stores them in S3 and queues analysis). The app does not record calls itself. The pipeline is:
 
 ```
 BootReceiver / MyApp.onCreate / "Sync Now" → SyncScheduler → DiscoveryWorker
@@ -45,7 +45,8 @@ RecordingsListScreen "Upload" → SyncScheduler.enqueueUpload(mediaStoreId) → 
 ```
 
 **Key design decisions:**
-- `WatermarkStore` tracks the last `DATE_ADDED` epoch seen. `DiscoveryWorker` only queries MediaStore for files newer than this watermark, then advances it after a successful run.
+- `WatermarkStore` tracks the last `DATE_ADDED` epoch seen. `getCurrent()` never returns earlier than the app's `firstInstallTime`, so **only recordings added after install are imported** (a product decision — don't back-fill). `clear()` ("Rescan since install") resets to install time, not 0.
+- Third-party apps cannot record call audio (Android 10+ gives them silence; `CALL_AUDIO_INTERCEPTION` is system-only), which is why this app reuses OEM recorder files.
 - Deduplication is by SHA-256: `DiscoveryWorker` skips a file if a matching hash already exists in Room, preventing re-import from another device or prior run.
 - `RecordingStatus` flow in practice: `DISCOVERED → COPIED → UPLOADING → UPLOADED`; `FAILED` (with `lastError`) on any error. `UploadWorker` returns `Result.retry()` on failure, so WorkManager retries with exponential backoff while the row stays `FAILED`. `READY` exists in the enum (UI treats it like `COPIED`) but nothing sets it yet.
 - Upload is manual only (per-recording button); unique work name `upload_<mediaStoreId>` with `KEEP` ignores double taps.
@@ -54,11 +55,11 @@ RecordingsListScreen "Upload" → SyncScheduler.enqueueUpload(mediaStoreId) → 
 - WorkManager is initialized manually (auto-init disabled in manifest) so Hilt's `HiltWorkerFactory` can inject into workers. This is wired in `MyApp`.
 - Periodic work runs every 15 minutes (`SyncScheduler.PERIODIC_WORK_NAME`). `enqueueSyncNow()` enqueues an expedited one-time run.
 
-**Filename pattern matched by `CallRecordingDiscovery`:**
-```
-Call recording <ContactName>_YYMMDD_HHMMSS.m4a
-```
-Files must also live under a path containing `Recordings/Call`.
+**Discovery rules** (`CallRecordingDiscovery`):
+- Folders: `core/RecorderProfiles.kt` — per-OEM SQL LIKE patterns on MediaStore `DATA`; first matching profile wins, keep specific before generic. Only Samsung (`Recordings/Call/`) is device-verified.
+- Filenames: `core/RecordingNameParser.kt` (pure Kotlin, unit-tested in `app/src/test/.../RecordingDiscoveryRulesTest.kt`) tries several timestamp formats (`_YYYYMMDD_HHMMSS`, Samsung `_YYMMDD_HHMMSS`, Xiaomi `_YYYYMMDDHHMMSS`, `YYYY-MM-DD HH-MM-SS`); unknown formats fall back to `DATE_MODIFIED`.
+- `findCandidateFolders()` powers Diagnostics' "Other folders that look like call recordings" (path contains call/record, or `IS_RECORDING`), used to find recorder paths on new devices. When adding an OEM, add its folder to `RecorderProfiles` and a test case.
+- Google Phone app devices (Pixel, Motorola, Nothing…) store recordings privately — unreachable.
 
 ## DI (Hilt) Layout
 
@@ -72,6 +73,6 @@ Jetpack Compose with Navigation Compose. Screens and their entry points:
 - `PermissionScreen` — first-run `READ_MEDIA_AUDIO` permission request
 - `SyncDashboardScreen` — main screen; shows sync status, triggers manual sync
 - `RecordingsListScreen` — lists all `RecordingEntity` rows from Room
-- `DiagnosticsScreen` — raw debug info (watermark, MediaStore count, etc.)
+- `DiagnosticsScreen` — per-OEM folder counts, candidate folders, install time/watermark, "Copy report" (plain-text report testers send back), "Rescan since install"
 
 Navigation graph is defined in `navigation/AppNavigation.kt`.
